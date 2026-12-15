@@ -10,6 +10,7 @@ import {
 import { GenerationBillingScene } from '@/lib/points-config'
 import { prisma } from '@/lib/prisma'
 import { uploadReferenceImagesForGeneration } from '@/lib/reference-images'
+import { assertSupportedReferenceImageFiles, ReferenceImageValidationError } from '@/lib/reference-image-types'
 import { AMAZON_REFERENCE_IMAGE_LIMIT } from '@/lib/amazon-workflow'
 
 function getValidSize(size: string | null): RenderSize {
@@ -66,6 +67,7 @@ export async function POST(request: NextRequest) {
       ...formData.getAll('referenceImages'),
       ...(!formData.get('referenceImage') ? [] : [formData.get('referenceImage')]),
     ].filter((item): item is File => item instanceof File).slice(0, referenceImageLimit)
+    assertSupportedReferenceImageFiles(referenceImages)
     const referenceImageUrls = referenceImageUrlsRaw
       ? JSON.parse(referenceImageUrlsRaw)
         .filter((item: unknown): item is string => typeof item === 'string' && item.length > 0)
@@ -153,7 +155,7 @@ export async function POST(request: NextRequest) {
       {
         error: error instanceof Error ? error.message : 'Failed to generate image',
       },
-      { status: 500 }
+      { status: error instanceof ReferenceImageValidationError ? 400 : 500 }
     )
   }
 }

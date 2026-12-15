@@ -1,6 +1,11 @@
 'use client'
 
 import { useEffect, useMemo, useRef, useState } from 'react'
+import {
+  getUnsupportedReferenceImagesMessage,
+  isSupportedReferenceImageFile,
+  SUPPORTED_REFERENCE_IMAGE_MIME_TYPES,
+} from '@/lib/reference-image-types'
 
 interface ReferenceImageUploaderProps {
   label: string
@@ -17,7 +22,7 @@ interface ReferenceImageUploaderProps {
 export default function ReferenceImageUploader({
   label,
   helperText,
-  accept = 'image/*',
+  accept = SUPPORTED_REFERENCE_IMAGE_MIME_TYPES.join(','),
   maxImages = 3,
   previewColumns = 5,
   emptySummaryText,
@@ -27,6 +32,7 @@ export default function ReferenceImageUploader({
 }: ReferenceImageUploaderProps) {
   const fileInputRef = useRef<HTMLInputElement>(null)
   const [previewUrls, setPreviewUrls] = useState<string[]>([])
+  const [uploadError, setUploadError] = useState('')
 
   useEffect(() => {
     const nextPreviewUrls = value.map((file) => URL.createObjectURL(file))
@@ -49,12 +55,14 @@ export default function ReferenceImageUploader({
   }, [emptySummaryText, filledSummaryText, maxImages, value.length])
 
   const updateFiles = (files: File[]) => {
-    const validFiles = files.filter((file) => file.type.startsWith('image/')).slice(0, maxImages)
+    setUploadError(getUnsupportedReferenceImagesMessage(files) || '')
+    const validFiles = files.filter(isSupportedReferenceImageFile).slice(0, maxImages)
     onChange(validFiles)
   }
 
   const mergeFiles = (incomingFiles: File[]) => {
-    const validIncoming = incomingFiles.filter((file) => file.type.startsWith('image/'))
+    setUploadError(getUnsupportedReferenceImagesMessage(incomingFiles) || '')
+    const validIncoming = incomingFiles.filter(isSupportedReferenceImageFile)
     const merged = [...value, ...validIncoming].slice(0, maxImages)
     onChange(merged)
   }
@@ -169,6 +177,11 @@ export default function ReferenceImageUploader({
           className="hidden"
         />
       </div>
+      {uploadError && (
+        <p role="alert" className="text-sm text-rose-600">
+          {uploadError}
+        </p>
+      )}
     </div>
   )
 }

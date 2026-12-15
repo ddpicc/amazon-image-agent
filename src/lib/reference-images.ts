@@ -1,11 +1,20 @@
 import { uploadBufferToCos } from '@/lib/cos'
 import { StoredReferenceImage } from '@/lib/amazon-workflow'
+import {
+  assertSupportedReferenceImageFiles,
+  resolveReferenceImageMimeType,
+  SUPPORTED_REFERENCE_IMAGE_MIME_TYPES,
+} from '@/lib/reference-image-types'
 
 // 与 COS 桶的生命周期规则保持一致：参考图上传 30 天后会被自动清理。
 export const REFERENCE_IMAGE_RETENTION_DAYS = 30
 const IMPORT_IMAGE_TIMEOUT_MS = 30_000
 const MAX_IMPORTED_IMAGE_BYTES = 10 * 1024 * 1024
-const SUPPORTED_IMPORTED_IMAGE_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp'])
+const SUPPORTED_IMPORTED_IMAGE_TYPES = new Set<string>(SUPPORTED_REFERENCE_IMAGE_MIME_TYPES)
+
+function getFileMimeType(file: File): string {
+  return resolveReferenceImageMimeType(file) || 'image/jpeg'
+}
 
 export function areReferenceImagesExpired(createdAt: Date | string, now = new Date()): boolean {
   const created = typeof createdAt === 'string' ? new Date(createdAt) : createdAt
@@ -35,12 +44,13 @@ function buildReferenceImageKey(prefix: string, recordId: string, index: number,
 }
 
 export async function createReferenceImagePayloadsFromFiles(files: File[], maxImages = 3) {
+  assertSupportedReferenceImageFiles(files)
   return Promise.all(
     files.slice(0, maxImages).map(async (image) => {
       const arrayBuffer = await image.arrayBuffer()
       return {
         data: Buffer.from(arrayBuffer).toString('base64'),
-        mediaType: image.type || 'image/jpeg',
+        mediaType: getFileMimeType(image),
       }
     }),
   )
@@ -51,11 +61,12 @@ export async function uploadReferenceImagesForAnalysis(params: {
   files: File[]
   maxImages?: number
 }): Promise<StoredReferenceImage[]> {
+  assertSupportedReferenceImageFiles(params.files)
   return Promise.all(
     params.files.slice(0, params.maxImages ?? 3).map(async (image, index) => {
       const arrayBuffer = await image.arrayBuffer()
       const buffer = Buffer.from(arrayBuffer)
-      const mimeType = image.type || 'image/jpeg'
+      const mimeType = getFileMimeType(image)
       const uploaded = await uploadBufferToCos({
         buffer,
         key: buildReferenceImageKey('analysis-references', params.recordId, index, mimeType),
@@ -102,7 +113,10 @@ export async function downloadReferenceImageFiles(urls: string[], maxImages = 5)
       if (!response.ok) throw new Error(`第 ${index + 1} 张 1688 商品图片读取失败。`)
 
       const mimeType = (response.headers.get('content-type') || '').split(';')[0].trim().toLowerCase()
-      if (!SUPPORTED_IMPORTED_IMAGE_TYPES.has(mimeType)) throw new Error(`第 ${index + 1} 张 1688 商品图片格式不受支持。`)
+      if (!SUPPORTED_IMPORTED_IMAGE_TYPES.has(mimeType)) {
+        const formatLabel = mimeType === 'image/avif' ? ' AVIF ' : ` ${mimeType || '未知'} `
+        throw new Error(`第 ${index + 1} 张 1688 商品图片格式不受支持${formatLabel}格式，仅支持 JPG、PNG、WEBP，请先在 1688 侧转换格式后重试。`)
+      }
 
       const contentLength = Number(response.headers.get('content-length') || 0)
       if (contentLength > MAX_IMPORTED_IMAGE_BYTES) throw new Error(`第 ${index + 1} 张 1688 商品图片超过 10 MB。`)
@@ -125,11 +139,12 @@ export async function uploadReferenceImagesForGeneration(params: {
   files: File[]
   maxImages?: number
 }): Promise<StoredReferenceImage[]> {
+  assertSupportedReferenceImageFiles(params.files)
   return Promise.all(
     params.files.slice(0, params.maxImages ?? 3).map(async (image, index) => {
       const arrayBuffer = await image.arrayBuffer()
       const buffer = Buffer.from(arrayBuffer)
-      const mimeType = image.type || 'image/jpeg'
+      const mimeType = getFileMimeType(image)
       const uploaded = await uploadBufferToCos({
         buffer,
         key: buildReferenceImageKey('generation-references', params.requestId, index, mimeType),

@@ -7,6 +7,7 @@ import { AMAZON_REFERENCE_IMAGE_LIMIT, StoredReferenceImage } from '@/lib/amazon
 import { ensureSufficientPointsForAnalysisByScene, InsufficientPointsError, saveSuccessfulAnalysisWithCharge } from '@/lib/points'
 import { prisma } from '@/lib/prisma'
 import { createReferenceImagePayloadsFromFiles, downloadReferenceImageFiles, uploadReferenceImagesForAnalysis } from '@/lib/reference-images'
+import { getUnsupportedReferenceImagesMessage } from '@/lib/reference-image-types'
 
 export const dynamic = 'force-dynamic'
 
@@ -124,6 +125,10 @@ export async function POST(request: NextRequest) {
       ...formData.getAll('referenceImages'),
       ...(!formData.get('referenceImage') ? [] : [formData.get('referenceImage')]),
     ].filter((item): item is File => item instanceof File)
+    const unsupportedUploadedMessage = getUnsupportedReferenceImagesMessage(uploadedReferenceImages)
+    if (unsupportedUploadedMessage) {
+      throw new PreflightError(unsupportedUploadedMessage, 400)
+    }
     const source1688Token = String(formData.get('source1688Token') || '')
     const source1688ImageIndexesValue = String(formData.get('source1688ImageIndexes') || '[]')
     const requestedAnalysisId = String(formData.get('analysisId') || '').trim()
@@ -180,6 +185,10 @@ export async function POST(request: NextRequest) {
 
     referenceImages = [...importedReferenceImages, ...uploadedReferenceImages]
       .slice(0, AMAZON_REFERENCE_IMAGE_LIMIT)
+    const unsupportedReferenceMessage = getUnsupportedReferenceImagesMessage(referenceImages)
+    if (unsupportedReferenceMessage) {
+      throw new PreflightError(unsupportedReferenceMessage, 400)
+    }
 
     await prisma.aiOperation.update({
       where: { id: operationId },

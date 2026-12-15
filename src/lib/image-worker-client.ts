@@ -74,6 +74,31 @@ async function parseJson(response: Response) {
   return response.json().catch(() => null) as Promise<any>
 }
 
+const REMOTE_REFERENCE_IMAGE_ERROR_MESSAGES: Record<string, string> = {
+  reference_image_url_invalid: '参考图地址无效，请重新上传参考图后再试。',
+  reference_image_url_protocol_not_allowed: '参考图地址不受支持，请重新上传参考图后再试。',
+  reference_image_private_host_not_allowed: '参考图地址不允许访问，请重新上传参考图后再试。',
+  reference_image_private_ip_not_allowed: '参考图地址不允许访问，请重新上传参考图后再试。',
+  reference_image_host_not_resolved: '参考图地址无法解析，请重新上传参考图后再试。',
+  reference_image_fetch_failed: '参考图读取失败，可能已失效或无法访问，请重新上传参考图后再试。',
+  reference_image_fetch_error: '参考图读取失败，请重新上传参考图后再试。',
+  reference_image_too_large: '参考图超过 15 MB，请压缩或转换后重新上传。',
+  reference_image_too_many_redirects: '参考图地址重定向次数过多，请重新上传参考图后再试。',
+  reference_image_redirect_without_location: '参考图地址重定向异常，请重新上传参考图后再试。',
+  reference_image_empty_body: '参考图为空文件，请重新上传。',
+  reference_image_content_type_not_allowed: '参考图格式不支持（如 AVIF、GIF、HEIC 等），仅支持 JPG、PNG、WEBP，请将参考图转换格式后重新上传。',
+}
+
+function getRemoteImageSubmitErrorMessage(payload: any, status: number): string {
+  const code = typeof payload?.code === 'string' ? payload.code : ''
+  const rawMessage = typeof payload?.error === 'string' ? payload.error : ''
+  if (rawMessage === 'Invalid reference image') {
+    return REMOTE_REFERENCE_IMAGE_ERROR_MESSAGES[code]
+      || `参考图无效${code ? `（${code}）` : ''}，请转换为 JPG、PNG 或 WEBP 后重新上传。`
+  }
+  return rawMessage || `Remote image worker submit failed: ${status}`
+}
+
 export async function listRemoteImageModels(): Promise<string[]> {
   const response = await fetch(`${getWorkerBaseUrl()}/v1/models`, {
     method: 'GET',
@@ -142,7 +167,7 @@ export async function submitRemoteImageTask(input: SubmitRemoteTaskInput): Promi
 
   const payload = await parseJson(response)
   if (!response.ok) {
-    throw new Error(payload?.error || `Remote image worker submit failed: ${response.status}`)
+    throw new Error(getRemoteImageSubmitErrorMessage(payload, response.status))
   }
 
   if (!payload?.id || !payload?.status) {

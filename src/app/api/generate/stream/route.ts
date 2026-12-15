@@ -10,6 +10,7 @@ import {
 import { GenerationBillingScene } from '@/lib/points-config'
 import { prisma } from '@/lib/prisma'
 import { uploadReferenceImagesForGeneration } from '@/lib/reference-images'
+import { assertSupportedReferenceImageFiles } from '@/lib/reference-image-types'
 import { AMAZON_REFERENCE_IMAGE_LIMIT } from '@/lib/amazon-workflow'
 
 type StreamEvent =
@@ -93,6 +94,7 @@ export async function POST(request: NextRequest) {
           ...formData.getAll('referenceImages'),
           ...(!formData.get('referenceImage') ? [] : [formData.get('referenceImage')]),
         ].filter((item): item is File => item instanceof File).slice(0, referenceImageLimit)
+        assertSupportedReferenceImageFiles(referenceImages)
         const referenceImageUrls = referenceImageUrlsRaw
           ? JSON.parse(referenceImageUrlsRaw)
             .filter((item: unknown): item is string => typeof item === 'string' && item.length > 0)
