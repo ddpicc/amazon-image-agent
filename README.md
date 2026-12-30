@@ -197,21 +197,21 @@ npm run db:seed
 npm run text-provider:upsert
 ```
 
-## Zeabur 部署说明
+## Railway 部署说明
 
-下面是推荐的 Zeabur 部署顺序。
+仓库里的 `.railway/railway.ts` 已经配置好构建、预部署（执行 Prisma 迁移和 seed）、启动命令和健康检查 `/api/health`。修改后运行 `railway config plan` / `railway config apply` 生效。
 
-### 1. 创建 PostgreSQL 服务
+### 1. 创建 Railway 项目和 PostgreSQL
 
-在 Zeabur 项目里先创建 PostgreSQL，并拿到连接串，填到：
+在 Railway 创建项目后添加 PostgreSQL 服务。应用服务的 `DATABASE_URL` 使用 Railway 变量引用：
 
 ```env
-DATABASE_URL=...
+DATABASE_URL=${{Postgres.DATABASE_URL}}
 ```
 
 ### 2. 配置应用环境变量
 
-在应用服务里设置：
+在 Railway 应用服务里设置：
 
 - `DATABASE_URL`
 - `APP_SECRET`
@@ -220,6 +220,7 @@ DATABASE_URL=...
 - `IMAGE_WORKER_BASE_URL`
 - `IMAGE_WORKER_API_KEY`
 - `IMAGE_WORKER_TIMEOUT_MS`
+- `JUSTONE_API_TOKEN`
 - `RESEND_API_KEY`
 - `RESEND_FROM`
 - `COS_SECRET_ID`
@@ -229,37 +230,48 @@ DATABASE_URL=...
 - `COS_PUBLIC_BASE_URL`
 - `ADMIN_EMAIL`
 - `ADMIN_PASSWORD`
+- `CANOPY_API_KEY`
+- `PANGOL_SCRAPEAPI_API_KEY`
+- `ZPAY_PID`
+- `ZPAY_KEY`
+- `ZPAY_PRODUCT_NAME`
 
 建议：
 
-- `APP_SECRET` 和 `PROVIDER_KEY_ENCRYPTION_KEY` 都使用高强度随机字符串
-- `APP_BASE_URL` 使用当前 agent 服务的 HTTPS 公网地址，用于接收远端 worker 回调
+- `APP_SECRET` 和 `PROVIDER_KEY_ENCRYPTION_KEY` 都使用高强度随机字符串；一旦部署后不要随意更换，否则数据库里的 provider key 将无法解密
+- `APP_BASE_URL` 使用当前 agent 服务的 Railway HTTPS 公网地址，用于接收远端 worker 回调（末尾不要带 `/`）
 - `COS_PUBLIC_BASE_URL` 使用你 bucket 的公网访问域名
 
-### 3. 首次部署后初始化数据库
+### 3. 部署
 
-在 Zeabur Shell 或一次性 Job 中执行：
+将仓库连接到 Railway 应用服务并部署 `main` 分支，或使用 CLI：
 
 ```bash
-npm run prisma:generate
+railway link
+railway up
+```
+
+预部署阶段会自动执行：
+
+```bash
 npm run db:push
 npm run db:seed
 ```
 
 ### 4. 配置远端图片 worker
 
-在 Zeabur 应用环境变量中配置：
+确认应用环境变量中配置：
 
 ```bash
 IMAGE_WORKER_BASE_URL=https://your-image-worker.example.com
 IMAGE_WORKER_API_KEY=worker_api_key_for_agent
 IMAGE_WORKER_TIMEOUT_MS=15000
-APP_BASE_URL=https://your-agent.example.com
+APP_BASE_URL=https://your-agent.up.railway.app
 ```
 
 ### 5. 写入文本 provider
 
-在 Zeabur Shell 中执行一次或多次：
+如果数据库中还没有文本 provider，需要在 Railway 应用服务的 Shell 中执行一次或多次：
 
 ```bash
 PROVIDER_NAME=text-primary \
@@ -272,35 +284,9 @@ PROVIDER_ENABLED=true \
 npm run text-provider:upsert
 ```
 
-再写 backup provider：
+也可以部署后用管理员账号登录 `/admin/providers` 添加。
 
-```bash
-PROVIDER_NAME=text-backup-1 \
-PROVIDER_VENDOR=openai-compatible \
-PROVIDER_BASE_URL=https://backup.example.com/v1 \
-PROVIDER_MODEL=gpt-5.4 \
-PROVIDER_API_KEY=your_backup_text_key \
-PROVIDER_PRIORITY=200 \
-PROVIDER_ENABLED=true \
-npm run text-provider:upsert
-```
-
-### 6. 启动命令
-
-Zeabur 应用启动命令可保持：
-
-```bash
-npm run start
-```
-
-如果你的构建流程不是自动执行 install/build，确保部署流程里至少包含：
-
-```bash
-npm install
-npm run build
-```
-
-### 7. 上线后检查
+### 6. 上线后检查
 
 按这个顺序验证：
 

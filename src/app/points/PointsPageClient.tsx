@@ -1,7 +1,7 @@
 'use client'
 
 import Link from 'next/link'
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { formatDateTimeInBeijing } from '@/lib/date'
 import type { ImageModelOption } from '@/lib/image-options'
 import { formatPoints, getAnalysisCostDisplay } from '@/lib/points-config'
@@ -106,6 +106,11 @@ export default function PointsPageClient({ initialData }: { initialData: PointsP
   const [message, setMessage] = useState('')
   const [error, setError] = useState('')
   const [copiedInviteLink, setCopiedInviteLink] = useState(false)
+  const [inviteOrigin, setInviteOrigin] = useState('')
+
+  useEffect(() => {
+    setInviteOrigin(window.location.origin)
+  }, [])
 
   const sortedPackages = useMemo(
     () => [...data.packages].sort((a, b) => a.displayOrder - b.displayOrder),
@@ -119,7 +124,7 @@ export default function PointsPageClient({ initialData }: { initialData: PointsP
       { label: `${model.label} · A+ 图片`, cost: model.aplusCost, suffix: '每张' },
     ]),
   ]), [data.imageModels])
-  const inviteLink = `https://amazon-image.zeabur.app/register?aff=${data.user.referralCode}`
+  const inviteLink = `${inviteOrigin}/register?aff=${data.user.referralCode}`
 
   const handleCopyInviteLink = async () => {
     try {

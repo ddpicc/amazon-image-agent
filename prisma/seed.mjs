@@ -1,4 +1,5 @@
 import bcrypt from 'bcryptjs'
+import crypto from 'crypto'
 import { PointsPackageStatus, PrismaClient, UserRole } from '@prisma/client'
 import { loadEnvFile } from '../scripts/load-env.mjs'
 
@@ -63,11 +64,17 @@ async function main() {
     return
   }
 
+  let referralCode = crypto.randomBytes(4).toString('hex')
+  while (await prisma.user.findUnique({ where: { referralCode }, select: { id: true } })) {
+    referralCode = crypto.randomBytes(4).toString('hex')
+  }
+
   await prisma.user.create({
     data: {
       email,
       passwordHash,
       role: UserRole.ADMIN,
+      referralCode,
     },
   })
   console.log(`[seed] created admin user ${email}`)
